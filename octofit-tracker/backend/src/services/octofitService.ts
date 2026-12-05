@@ -1,11 +1,57 @@
 import { Activity, Team, User, Workout } from '../models/index.js';
+import mongoose from 'mongoose';
 
 export async function listActivities() {
   return Activity.find().lean();
 }
 
-export async function createActivity(_input: unknown) {
-  throw Object.assign(new Error('Activity validation is not implemented yet'), { status: 501 });
+export async function createActivity(input: unknown) {
+  if (!input || typeof input !== 'object') {
+    throw Object.assign(new Error('Activity data is required'), { status: 400 });
+  }
+
+  const { userId, teamId, type, minutes } = input as {
+    userId?: unknown;
+    teamId?: unknown;
+    type?: unknown;
+    minutes?: unknown;
+  };
+
+  if (
+    typeof userId !== 'string'
+    || typeof teamId !== 'string'
+    || typeof type !== 'string'
+    || type.trim() === ''
+    || typeof minutes !== 'number'
+    || !Number.isFinite(minutes)
+    || minutes <= 0
+  ) {
+    throw Object.assign(new Error('Invalid activity data'), { status: 400 });
+  }
+
+  if (!mongoose.isValidObjectId(userId) || !mongoose.isValidObjectId(teamId)) {
+    throw Object.assign(new Error('Invalid activity reference'), { status: 400 });
+  }
+
+  const [user, team] = await Promise.all([
+    User.findById(userId).lean(),
+    Team.findById(teamId).lean(),
+  ]);
+
+  if (!user || !team) {
+    throw Object.assign(new Error('Activity reference not found'), { status: 404 });
+  }
+
+  const activity = await Activity.create({
+    user: user._id,
+    team: team._id,
+    type: type.trim(),
+    minutes,
+    points: minutes,
+    occurredAt: new Date(),
+  });
+
+  return activity.toObject();
 }
 
 export async function listTeams() {
@@ -13,15 +59,112 @@ export async function listTeams() {
 }
 
 export async function createTeam(_input: unknown) {
-  throw Object.assign(new Error('Team validation is not implemented yet'), { status: 501 });
+  if (!_input || typeof _input !== 'object') {
+    throw Object.assign(new Error('Team data is required'), { status: 400 });
+  }
+
+  const { name, mascot, members } = _input as {
+    name?: unknown;
+    mascot?: unknown;
+    members?: unknown;
+  };
+
+  if (typeof name !== 'string' || name.trim() === '') {
+    throw Object.assign(new Error('Team name is required'), { status: 400 });
+  }
+  if (typeof mascot !== 'string' || mascot.trim() === '') {
+    throw Object.assign(new Error('Team mascot is required'), { status: 400 });
+  }
+
+  const normalizedMembers = members === undefined ? [] : members;
+  if (!Array.isArray(normalizedMembers)) {
+    throw Object.assign(new Error('Team members must be an array'), { status: 400 });
+  }
+
+  const memberIds: mongoose.Types.ObjectId[] = [];
+  for (const member of normalizedMembers) {
+    if (typeof member !== 'string' || !mongoose.isValidObjectId(member)) {
+      throw Object.assign(new Error('Invalid team member reference'), { status: 400 });
+    }
+    memberIds.push(new mongoose.Types.ObjectId(member));
+  }
+
+  const existingMembers = await User.find({ _id: { $in: memberIds } }).select('_id').lean();
+  if (existingMembers.length !== memberIds.length) {
+    throw Object.assign(new Error('Team member not found'), { status: 404 });
+  }
+
+  const team = await Team.create({
+    name: name.trim(),
+    mascot: mascot.trim(),
+    members: memberIds,
+  });
+
+  return team.toObject();
 }
 
 export async function getLeaderboard() {
-  return [];
+  const [activities, teams] = await Promise.all([
+    Activity.find().select('team points').lean(),
+    Team.find().select('_id name').lean(),
+  ]);
+
+  const teamNames = new Map(
+    teams.map((team) => [team._id.toString(), team.name]),
+  );
+  const totals = new Map<string, number>();
+
+  for (const activity of activities) {
+    const teamId = activity.team.toString();
+    totals.set(teamId, (totals.get(teamId) ?? 0) + activity.points);
+  }
+
+  return [...totals.entries()]
+    .sort((left, right) => right[1] - left[1])
+    .map(([teamId, totalPoints], index) => ({
+      teamName: teamNames.get(teamId) ?? 'Unknown team',
+      totalPoints,
+      rank: index + 1,
+    }));
 }
 
-export async function suggestWorkouts(_userEmail: string) {
-  return Workout.find().limit(1).lean();
+export async function suggestWorkouts(userEmail: string) {
+  if (typeof userEmail !== 'string' || userEmail.trim() === '') {
+    throw Object.assign(new Error('User email is required'), { status: 400 });
+  }
+
+  const user = await User.findOne({ email: userEmail.trim().toLowerCase() }).lean();
+  if (!user) {
+    throw Object.assign(new Error('User not found'), { status: 404 });
+  }
+
+  const recentActivity = await Activity.findOne({ user: user._id })
+    .sort({ occurredAt: -1 })
+    .lean();
+
+  const activityFocus = recentActivity?.type === 'run'
+    ? 'endurance'
+    : recentActivity?.type === 'cycle'
+      ? 'endurance'
+      : recentActivity?.type === 'strength'
+        ? 'strength'
+        : recentActivity?.type === 'walk'
+          ? 'mobility'
+          : null;
+
+  const focus = activityFocus ?? user.fitnessGoal;
+  const workout = await Workout.findOne({ focus }).lean()
+    ?? await Workout.findOne().lean();
+
+  if (!workout) {
+    return [];
+  }
+
+  const reason = recentActivity
+    ? `Matches your recent ${recentActivity.type} activity and ${focus} goal`
+    : `Matches your ${focus} fitness goal`;
+
+  return [{ ...workout, reason }];
 }
 
 export { User };
