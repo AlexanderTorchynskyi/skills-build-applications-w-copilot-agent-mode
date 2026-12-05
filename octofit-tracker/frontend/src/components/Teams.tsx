@@ -1,16 +1,12 @@
-import { getJson } from '../api/client.js';
 import { CapabilityCard } from './CapabilityCard.js';
-import { useApiResource } from '../hooks/useApiResource.js';
-
 export default function Teams() {
-  const resource = useApiResource('/api/teams', 'teams', getJson, 'teams');
-
   return (
     <CapabilityCard
       title="Teams"
       description="Manage teams and members."
+      endpoint="/api/teams"
+      dataKey="teams"
       emptyText="No teams found."
-      {...resource}
       renderItem={(team) => (
         <span>
           {String(team.name ?? 'Team')}

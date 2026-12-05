@@ -1,16 +1,12 @@
-import { getJson } from '../api/client.js';
 import { CapabilityCard } from './CapabilityCard.js';
-import { useApiResource } from '../hooks/useApiResource.js';
-
 export default function Leaderboard() {
-  const resource = useApiResource('/api/leaderboard', 'leaderboard', getJson, 'leaderboard');
-
   return (
     <CapabilityCard
       title="Leaderboard"
       description="Compare team point totals."
+      endpoint="/api/leaderboard"
+      dataKey="leaderboard"
       emptyText="No leaderboard scores found."
-      {...resource}
       renderItem={(entry) => (
         <span>
           {entry.rank !== undefined ? `${String(entry.rank)}. ` : ''}
