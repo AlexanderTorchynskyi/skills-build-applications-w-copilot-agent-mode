@@ -1,53 +1,25 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { getJson } from '../api/client.js';
+import type { ReactNode } from 'react';
 
 type ApiRecord = Record<string, unknown>;
 type Props = {
   title: string;
   description: string;
-  endpoint: string;
-  dataKey: string;
   emptyText: string;
+  items: ApiRecord[];
+  loading: boolean;
+  error: string;
   renderItem: (item: ApiRecord) => ReactNode;
 };
 
 export function CapabilityCard({
   title,
   description,
-  endpoint,
-  dataKey,
   emptyText,
+  items,
+  loading,
+  error,
   renderItem,
 }: Props) {
-  const [items, setItems] = useState<ApiRecord[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    let active = true;
-
-    setLoading(true);
-    setError('');
-    getJson<ApiRecord>(endpoint)
-      .then((data) => {
-        if (!active) return;
-        const value = data[dataKey];
-        setItems(Array.isArray(value) ? value.filter(
-          (item): item is ApiRecord => typeof item === 'object' && item !== null,
-        ) : []);
-      })
-      .catch(() => {
-        if (active) setError(`Unable to load ${title.toLowerCase()}.`);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [dataKey, endpoint, title]);
-
   return (
     <section className="card h-100">
       <div className="card-body">
