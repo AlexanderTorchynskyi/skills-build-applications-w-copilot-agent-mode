@@ -153,14 +153,13 @@ export async function suggestWorkouts(userEmail: string) {
           : null;
 
   const focus = activityFocus ?? user.fitnessGoal;
-  const workout = await Workout.findOne({ focus }).lean()
-    ?? await Workout.findOne().lean();
+  const workout = await Workout.findOne({ focus }).lean();
 
   if (!workout) {
     return [];
   }
 
-  const reason = recentActivity
+  const reason = activityFocus && recentActivity
     ? `Matches your recent ${recentActivity.type} activity and ${focus} goal`
     : `Matches your ${focus} fitness goal`;
 
